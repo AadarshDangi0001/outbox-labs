@@ -1,0 +1,148 @@
+// Database schema for the ONB email scheduler.
+// Models use camelCase in TypeScript and map to snake_case tables/columns in Postgres.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  runtime      = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Signs in with Google and/or email + password (verified with an e-mailed OTP)
+model User {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  email         String   @unique
+  passwordHash  String?  @map("password_hash")
+  googleId      String?  @unique @map("google_id")
+  avatarUrl     String?  @map("avatar_url")
+  emailVerified Boolean  @default(false) @map("email_verified")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  senders   Sender[]
+  campaigns Campaign[]
+  emails    Email[]
+  slack     SlackIntegration?
+
+  @@map("users")
+}
+
+/// SMTP account emails are sent from (Ethereal test accounts by default)
+model Sender {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  name              String
+  email             String
+  smtpHost          String   @map("smtp_host")
+  smtpPort          Int      @map("smtp_port")
+  smtpSecure        Boolean  @default(false) @map("smtp_secure")
+  smtpUser          String   @map("smtp_user")
+  smtpPassEncrypted String   @map("smtp_pass_encrypted")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns Campaign[]
+  emails    Email[]
+
+  @@index([userId])
+  @@map("senders")
+}
+
+/// One "Compose" submission
+model Campaign {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  senderId        String   @map("sender_id") @db.Uuid
+  subject         String
+  body            String
+  startTime       DateTime @map("start_time") @db.Timestamptz
+  delayMs         Int      @map("delay_ms")
+  hourlyLimit     Int      @map("hourly_limit")
+  totalRecipients Int      @map("total_recipients")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sender      Sender       @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  emails      Email[]
+  attachments Attachment[]
+
+  @@index([userId])
+  @@map("campaigns")
+}
+
+enum EmailStatus {
+  scheduled
+  sending
+  sent
+  failed
+
+  @@map("email_status")
+}
+
+/// One row per recipient = one BullMQ job (job id = email id)
+model Email {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  campaignId     String      @map("campaign_id") @db.Uuid
+  userId         String      @map("user_id") @db.Uuid
+  senderId       String      @map("sender_id") @db.Uuid
+  recipientEmail String      @map("recipient_email")
+  recipientName  String      @map("recipient_name")
+  status         EmailStatus @default(scheduled)
+  scheduledAt    DateTime    @map("scheduled_at") @db.Timestamptz
+  sentAt         DateTime?   @map("sent_at") @db.Timestamptz
+  lockedAt       DateTime?   @map("locked_at") @db.Timestamptz
+  attempts       Int         @default(0)
+  failureReason  String?     @map("failure_reason")
+  messageId      String?     @map("message_id")
+  previewUrl     String?     @map("preview_url")
+  starred        Boolean     @default(false)
+  deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sender   Sender   @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, recipientEmail], map: "uq_campaign_recipient")
+  @@index([userId, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@map("emails")
+}
+
+model Attachment {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  campaignId  String   @map("campaign_id") @db.Uuid
+  fileName    String   @map("file_name")
+  mimeType    String   @map("mime_type")
+  sizeBytes   Int      @map("size_bytes")
+  storagePath String   @map("storage_path")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@map("attachments")
+}
+
+/// Slack workspace connected through OAuth (one per user)
+model SlackIntegration {
+  userId               String   @id @map("user_id") @db.Uuid
+  teamId               String   @map("team_id")
+  teamName             String   @map("team_name")
+  channelId            String?  @map("channel_id")
+  channelName          String?  @map("channel_name")
+  webhookUrlEncrypted  String   @map("webhook_url_encrypted")
+  accessTokenEncrypted String?  @map("access_token_encrypted")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("slack_integrations")
+}

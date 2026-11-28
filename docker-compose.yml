@@ -1,0 +1,86 @@
+# Infra only:      docker compose up -d postgres redis elasticsearch
+# Everything:      docker compose --profile app up -d --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: onb
+      POSTGRES_PASSWORD: onb_dev_password
+      POSTGRES_DB: onb_scheduler
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U onb -d onb_scheduler"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    # AOF persistence: delayed BullMQ jobs survive a Redis restart
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports: ["6379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["9200:9200"]
+    volumes: [esdata:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s localhost:9200/_cluster/health | grep -vq red"]
+      interval: 10s
+      retries: 20
+
+  api:
+    profiles: [app]
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://onb:onb_dev_password@postgres:5432/onb_scheduler
+      REDIS_URL: redis://redis:6379
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      START_WORKER_WITH_API: "false"
+    ports: ["4000:4000"]
+    volumes: [uploads:/app/uploads]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
+
+  worker:
+    profiles: [app]
+    build: ./backend
+    command: ["node", "dist/worker.js"]
+    env_file: ./backend/.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://onb:onb_dev_password@postgres:5432/onb_scheduler
+      REDIS_URL: redis://redis:6379
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+    # attachments are read by the worker, so it shares the uploads volume
+    volumes: [uploads:/app/uploads]
+    depends_on:
+      api: { condition: service_started }
+
+  web:
+    profiles: [app]
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:4000/api
+    ports: ["5173:80"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  redisdata:
+  esdata:
+  uploads:

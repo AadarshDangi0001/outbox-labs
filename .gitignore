@@ -1,0 +1,22 @@
+# dependencies & builds
+node_modules/
+dist/
+
+# secrets – only the .env.example files are committed
+.env
+.env.*
+!.env.example
+
+# local-only infra (Elasticsearch binary/data used for development)
+.local-infra/
+
+# uploads & logs
+backend/uploads/*
+!backend/uploads/.gitkeep
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
