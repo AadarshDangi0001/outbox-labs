@@ -20,3 +20,7 @@ backend/uploads/*
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# personal notes (not pushed)
+GUIDE.md
+TESTING.md

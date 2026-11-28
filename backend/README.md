@@ -1,6 +1,6 @@
 # ONB · Email Scheduler — Backend
 
-Express 5 + TypeScript API, with BullMQ workers on Redis, PostgreSQL via Prisma, Elasticsearch and Nodemailer. Setup, env variables and OAuth apps are covered in [../GUIDE.md](../GUIDE.md). How the system works is explained in [../README.md](../README.md).
+Express 5 + TypeScript API, with BullMQ workers on Redis, PostgreSQL via Prisma, Elasticsearch and Nodemailer. Setup, env variables, OAuth apps and how the system works are covered in the [root README](../README.md).
 
 ```bash
 cp .env.example .env   # set JWT_SECRET, ENCRYPTION_KEY

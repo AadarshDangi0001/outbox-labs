@@ -9,7 +9,7 @@ npm run dev               # http://localhost:5173
 npm run lint && npm run typecheck && npm run build
 ```
 
-Setup and testing are in [../GUIDE.md](../GUIDE.md) and [../TESTING.md](../TESTING.md).
+Full setup (backend, env variables, OAuth) is in the [root README](../README.md).
 
 ## Screens
 

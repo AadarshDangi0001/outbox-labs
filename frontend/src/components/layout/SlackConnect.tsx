@@ -104,7 +104,7 @@ export function SlackConnect() {
 
       {status && !status.configured ? (
         <p className="mt-3 rounded-md bg-note-bg px-2.5 py-2 text-xs text-ink-soft">
-          Slack is not configured on the server. Add SLACK_CLIENT_ID and SLACK_CLIENT_SECRET (see GUIDE.md).
+          Slack is not configured on the server. Add SLACK_CLIENT_ID and SLACK_CLIENT_SECRET to the backend .env.
         </p>
       ) : connected ? (
         <div className="mt-4 flex gap-2">
