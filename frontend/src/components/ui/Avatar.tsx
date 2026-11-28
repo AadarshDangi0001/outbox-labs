@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { cn } from '../../utils/cn'
 import { initials } from '../../utils/format'
 
@@ -7,13 +8,19 @@ interface AvatarProps {
   className?: string
 }
 
-/** Photo avatar, or a green initial bubble when there is no photo. */
+/** Photo avatar, or a green initial bubble when there is no photo (or it fails to load). */
 export function Avatar({ name, src, className }: AvatarProps) {
-  if (src) {
+  // remember which URL failed, so a new src gets a fresh try
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+
+  if (src && src !== failedSrc) {
     return (
       <img
         src={src}
         alt={name}
+        // Google profile photos (lh3.googleusercontent.com) return 403 when a Referer is sent
+        referrerPolicy="no-referrer"
+        onError={() => setFailedSrc(src)}
         className={cn('size-8 shrink-0 rounded-full bg-surface object-cover', className)}
       />
     )
