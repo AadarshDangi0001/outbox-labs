@@ -5,6 +5,8 @@ This repo is my submission for the ReachInbox / Outbox Labs **"Full-stack Email 
 - an **Express + TypeScript** API that schedules emails with **BullMQ delayed jobs**, without any cron, and stores data in **PostgreSQL through Prisma**
 - a **React + TypeScript + Tailwind** dashboard built from the provided Figma file
 
+**Live demo:** https://outbox-labs-alpha.vercel.app (frontend on Vercel, API + workers on Render, Postgres on Neon, Redis on Upstash). See [Deployment](#deployment).
+
 ```
 outbox labs/
 ├── backend/            Express API + BullMQ workers (TypeScript, Prisma)
@@ -82,7 +84,7 @@ Every value is read from these files. Nothing is hard-coded. The backend checks 
 
 | Variable | Example | Notes |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `http://localhost:4000/api` | backend URL. It must match the backend's `APP_URL` + `/api` |
+| `VITE_API_BASE_URL` | `http://localhost:4000/api` | backend URL. Locally it must match the backend's `APP_URL` + `/api`. In production it is `/api` (see [Deployment](#deployment)). It is baked in at build time, so redeploy after changing it |
 
 ### 4. Run
 
@@ -165,6 +167,34 @@ docker compose --profile app up -d --build    # postgres, redis, elasticsearch, 
 | --- | --- | --- |
 | API | `docker build -t onb-api ./backend` | `prisma migrate deploy`, then the API. The same image runs the worker: `docker run --env-file backend/.env onb-api node dist/worker.js` |
 | Web | `docker build -t onb-web --build-arg VITE_API_BASE_URL=https://api.example.com/api ./frontend` | the built site, served by nginx |
+
+### Deployment
+
+The live demo uses managed services, so nothing runs on a single machine:
+
+| Part | Service | Notes |
+| --- | --- | --- |
+| Frontend | Vercel | Root directory `frontend`, env `VITE_API_BASE_URL=/api` |
+| API + workers | Render (web service) | Root directory `backend`. Build: `npm ci --include=dev && npm run build`. Start: `npm start` (runs migrations, then the API with workers) |
+| PostgreSQL | Neon | `DATABASE_URL` with `?sslmode=require` |
+| Redis | Upstash | `REDIS_URL` starting with `rediss://` (TLS) |
+
+**One domain for the browser.** [`frontend/vercel.json`](frontend/vercel.json) forwards `/api/*` and `/admin/*` from Vercel to Render, and sends every other path to `index.html` so client-side routes work on refresh. The browser only ever talks to the Vercel domain, so the httpOnly session cookie is first-party and works with `sameSite: 'lax'`.
+
+Because of that, the OAuth callbacks also go through the Vercel domain. On Render, set:
+
+```env
+NODE_ENV=production
+APP_URL=https://outbox-labs-alpha.vercel.app
+FRONTEND_URL=https://outbox-labs-alpha.vercel.app
+GOOGLE_REDIRECT_URI=https://outbox-labs-alpha.vercel.app/api/auth/google/callback
+SLACK_REDIRECT_URI=https://outbox-labs-alpha.vercel.app/api/integrations/slack/callback
+COOKIE_SECURE=true
+```
+
+Register the same two callback URLs in Google Cloud Console and in the Slack app. Both accept several redirect URLs, so the local and ngrok ones can stay alongside them.
+
+Bull Board in production: https://outbox-labs-alpha.vercel.app/admin/queues
 
 ### Scripts
 
@@ -300,4 +330,4 @@ No cron job or polling loop is involved. Redis wakes the worker when a job's del
 - **Slack redirect URL:** Slack requires an HTTPS redirect URL, so local development uses an ngrok tunnel (see [Slack OAuth](#slack-oauth)).
 - **Live updates:** the frontend polls the lists every 8 seconds. WebSockets would be a nice upgrade but weren't needed for this scope.
 - **Rate-limit windows:** clock hours, not a rolling window (explained above).
-# outbox-labs
+- **Hosting:** the live demo runs the API and workers on Render's free plan, which sleeps after 15 idle minutes. While it sleeps no worker is running, so emails due in that time go out late, when the service wakes and `reconcile()` runs. None are lost or sent twice. A paid always-on instance, or a separate worker process, avoids this.
