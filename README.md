@@ -134,6 +134,8 @@ No cron job or polling loop is involved. Redis wakes the worker when a job's del
 - Slack connect / test / disconnect
 - fully responsive layout
 
+**Database:** PostgreSQL with **Prisma** (schema in `backend/prisma/schema.prisma`, versioned migrations, typed client). It connects through the `pg` driver adapter, with the session pinned to UTC.
+
 **Tooling:** ESLint (simple rules) for both apps, and Husky + lint-staged pre-commit checks. Docker images exist for the API, the worker and the web app.
 
 ## Assumptions and trade-offs
